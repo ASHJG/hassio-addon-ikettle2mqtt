@@ -25,6 +25,8 @@ var host = hassio_options.kettleIP;
 var kettleName = hassio_options.kettleName;
 var uniqueKettleID = hassio_options.kettleUniqueID;
 var heatingTo = 0;
+var waterLevelOffset = Number(hassio_options.waterLevelOffset || 0);
+console.log("Using waterLevelOffset: " + waterLevelOffset);
 
 //Check if enough data to actually start up
 if (host === "your_ip_here" || kettleName === "" || uniqueKettleID === "" || mqttServer === ""){
@@ -137,7 +139,9 @@ myKettle.on("statusMessage",function(status){
     client.publish(`iKettle/${uniqueKettleID}/temperature`, `${status.temperature}`);
     client.publish(`iKettle/${uniqueKettleID}/onBase`, status.onBase ? "true":"false");
     client.publish(`iKettle/${uniqueKettleID}/isConnected`, client.connected ? "true":"false");	  
-    client.publish(`iKettle/${uniqueKettleID}/waterlevelLiters`, `${status.waterlevelLiters}`);	  
+    var rawLevel = Number(status.waterlevelLiters || 0);
+	var adjustedLevel = Math.max(0, Number((rawLevel + waterLevelOffset).toFixed(3)));
+	client.publish(`iKettle/${uniqueKettleID}/waterlevelLiters`, `${adjustedLevel}`);
   }
 })
 
