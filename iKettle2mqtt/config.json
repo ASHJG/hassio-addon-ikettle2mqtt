@@ -1,6 +1,6 @@
 {
   "name": "ikettle2mqtt-dev",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "slug": "ikettle2mqtt",
   "description": "A bridge to use the smarter iKettle2 via MQTT",
   "startup": "application",
@@ -22,6 +22,7 @@
     "mqttPassword": "",
     "discoveryPrefix": "homeassistant",
     "discoveryEnabled": true,
+    "water_level_offset: 0",
     "additionalTemperatures": [70,80,90,100]
   },
   "schema": {
@@ -33,6 +34,7 @@
     "mqttPassword": "str?",
     "discoveryPrefix": "str?",
     "discoveryEnabled": "bool?",
+    "water_level_offset": "float?",
     "additionalTemperatures": ["int(50,100)"]
   }
 }
