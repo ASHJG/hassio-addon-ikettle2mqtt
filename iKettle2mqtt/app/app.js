@@ -42,7 +42,12 @@ var kettleName = hassio_options.kettleName;
 var uniqueKettleID = hassio_options.kettleUniqueID;
 var waterLevelOffset = Number(hassio_options.waterLevelOffset || 0);
 var minWaterLevelLiters = Number(hassio_options.minWaterLevelLiters || 0.3);
-var additionalTemperatures = hassio_options.additionalTemperatures || [];
+var rawTemps = hassio_options.additionalTemperatures;
+var additionalTemperatures = Array.isArray(rawTemps)
+  ? rawTemps
+  : (rawTemps !== undefined && rawTemps !== null && rawTemps !== ""
+      ? String(rawTemps).split(",").map(function(t) { return parseInt(t.trim(), 10); }).filter(function(n) { return !isNaN(n); })
+      : []);
 
 log("Using waterLevelOffset: " + waterLevelOffset + ", minWaterLevelLiters: " + minWaterLevelLiters);
 
