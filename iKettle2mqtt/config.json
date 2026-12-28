@@ -1,6 +1,6 @@
 {
   "name": "ikettle2mqtt-dev",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "slug": "ikettle2mqtt",
   "description": "A bridge to use the smarter iKettle2 via MQTT",
   "startup": "application",
@@ -24,7 +24,7 @@
     "discoveryEnabled": true,
     "waterLevelOffset": 0,
     "minWaterLevelLiters": 0.3,
-    "additionalTemperatures": [70,80,90,100]
+    "additionalTemperatures": "70,80,90,100"
   },
   "schema": {
     "kettleIP": "str",
@@ -37,6 +37,6 @@
     "discoveryEnabled": "bool?",
     "waterLevelOffset": "float?",
     "minWaterLevelLiters": "float?",
-    "additionalTemperatures": ["int(50,100)"]
+    "additionalTemperatures": "str?"
   }
 }
