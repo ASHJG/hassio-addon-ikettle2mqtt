@@ -42,6 +42,8 @@ var kettleName = hassio_options.kettleName;
 var uniqueKettleID = hassio_options.kettleUniqueID;
 var waterLevelOffset = Number(hassio_options.waterLevelOffset || 0);
 var minWaterLevelLiters = Number(hassio_options.minWaterLevelLiters || 0.3);
+
+// Support both comma-separated string ("70,80,90,100"), single number (90), or array ([70, 80, 90, 100])
 var rawTemps = hassio_options.additionalTemperatures;
 var additionalTemperatures = Array.isArray(rawTemps)
   ? rawTemps
@@ -62,6 +64,8 @@ var availabilityTopic = `${baseTopic}/availability`;
 var commandTopic = `${baseTopic}/command`;
 
 var heatingTo = 0;
+var targetTemp = 100;
+var keepWarmMinutes = 0;
 var currentWaterLevel = 0;
 var isOnBase = false;
 var hasStatus = false;
@@ -170,7 +174,7 @@ function publishDiscovery() {
   };
   client.publish(`${discoveryPrefix}/sensor/iKettle_${uniqueKettleID}/config`, JSON.stringify(levelSensorConfig), messageOptions);
 
-  // Connected binary sensor (fixed state_topic & payload)
+  // Connected binary sensor
   var isConnectedConfig = {
     "name": "Connected",
     "unique_id": `${uniqueKettleID}_connected`,
@@ -183,6 +187,40 @@ function publishDiscovery() {
   };
   client.publish(`${discoveryPrefix}/binary_sensor/iKettle_${uniqueKettleID}_connected/config`, JSON.stringify(isConnectedConfig), messageOptions);
 
+  // Target temperature slider (50–100°C)
+  var targetTempConfig = {
+    "name": "Target Temperature",
+    "unique_id": `${uniqueKettleID}_target_temp`,
+    "command_topic": `${baseTopic}/targetTemp/set`,
+    "state_topic": `${baseTopic}/targetTemp`,
+    "availability_topic": availabilityTopic,
+    "min": 50,
+    "max": 100,
+    "step": 5,
+    "unit_of_measurement": "°C",
+    "mode": "slider",
+    "icon": "mdi:thermometer",
+    "device": deviceInfo
+  };
+  client.publish(`${discoveryPrefix}/number/iKettle_${uniqueKettleID}_target_temp/config`, JSON.stringify(targetTempConfig), messageOptions);
+
+  // Keep warm duration slider (0–40 min)
+  var keepWarmConfig = {
+    "name": "Keep Warm",
+    "unique_id": `${uniqueKettleID}_keep_warm`,
+    "command_topic": `${baseTopic}/keepWarm/set`,
+    "state_topic": `${baseTopic}/keepWarm`,
+    "availability_topic": availabilityTopic,
+    "min": 0,
+    "max": 40,
+    "step": 5,
+    "unit_of_measurement": "min",
+    "mode": "slider",
+    "icon": "mdi:timer-outline",
+    "device": deviceInfo
+  };
+  client.publish(`${discoveryPrefix}/number/iKettle_${uniqueKettleID}_keep_warm/config`, JSON.stringify(keepWarmConfig), messageOptions);
+
   log("Published Home Assistant auto-discovery configs.");
 }
 
@@ -190,6 +228,10 @@ client.on("connect", function() {
   log("MQTT connected");
   client.publish(availabilityTopic, "online", { retain: true, qos: 1 });
   client.subscribe(commandTopic, { qos: 1 });
+  client.subscribe(`${baseTopic}/targetTemp/set`, { qos: 1 });
+  client.subscribe(`${baseTopic}/keepWarm/set`, { qos: 1 });
+  client.publish(`${baseTopic}/targetTemp`, `${targetTemp}`, { retain: true, qos: 1 });
+  client.publish(`${baseTopic}/keepWarm`, `${keepWarmMinutes}`, { retain: true, qos: 1 });
   publishDiscovery();
 });
 
@@ -255,15 +297,36 @@ myKettle.on("statusMessage", function(status) {
   }
 });
 
-// Handle incoming MQTT commands
+// Handle incoming MQTT commands and slider updates
 client.on('message', function(topic, message) {
   log("Message received on " + topic + ": " + message);
+
+  if (topic === `${baseTopic}/targetTemp/set`) {
+    var newTemp = parseInt(String(message), 10);
+    if (!isNaN(newTemp)) {
+      targetTemp = Math.min(100, Math.max(50, newTemp));
+      client.publish(`${baseTopic}/targetTemp`, `${targetTemp}`, { retain: true, qos: 1 });
+      log("Updated targetTemp to " + targetTemp + "°C");
+    }
+    return;
+  }
+
+  if (topic === `${baseTopic}/keepWarm/set`) {
+    var newKeepWarm = parseInt(String(message), 10);
+    if (!isNaN(newKeepWarm)) {
+      keepWarmMinutes = Math.min(40, Math.max(0, newKeepWarm));
+      client.publish(`${baseTopic}/keepWarm`, `${keepWarmMinutes}`, { retain: true, qos: 1 });
+      log("Updated keepWarmMinutes to " + keepWarmMinutes + " min");
+    }
+    return;
+  }
+
   if (topic !== commandTopic) return;
 
   var commands = String(message).split(":");
   var command = commands[0];
-  var temperature = parseInt(commands[1] || 100);
-  var keepWarmTime = parseInt(commands[2] || 0);
+  var temperature = parseInt(commands[1] || 100, 10);
+  var keepWarmTime = parseInt(commands[2] || 0, 10);
 
   log("Command: " + command);
 
@@ -283,6 +346,10 @@ client.on('message', function(topic, message) {
       if (command === 'startHeatingCustom') {
         heatingTo = temperature;
         return myKettle.startHeatingCustom(temperature, keepWarmTime);
+      }
+      if (targetTemp < 100 || keepWarmMinutes > 0) {
+        heatingTo = targetTemp;
+        return myKettle.startHeatingCustom(targetTemp, keepWarmMinutes);
       }
       return myKettle.startHeating();
 
