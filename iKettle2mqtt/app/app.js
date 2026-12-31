@@ -257,6 +257,11 @@ log("Connecting to kettle " + host);
 myKettle.connect().then(function() {
   log("Connected to kettle " + host);
   lastStatusAt = Date.now();
+  if (myKettle.smarterClient && myKettle.smarterClient.socket) {
+    myKettle.smarterClient.socket.setKeepAlive(true, 15000);
+    log("Enabled TCP keep-alive (15s) on kettle socket");
+  }
+ 
 }).catch(function(err) {
   logError("Failed to connect to kettle " + host + ":", err);
   process.exit(1);
@@ -277,6 +282,16 @@ myKettle.on("close", function() {
 myKettle.on("statusMessage", function(status) {
   lastStatusAt = Date.now();
   hasStatus = true;
+
+  // Reset retry counter once valid data is flowing again
+  if (myKettle.smarterClient && myKettle.smarterClient.connectionRetries > 0) {
+    myKettle.smarterClient.connectionRetries = 0;
+    log("Reset connectionRetries to 0");
+    if (myKettle.smarterClient.socket) {
+      myKettle.smarterClient.socket.setKeepAlive(true, 15000);
+      log("Re-enabled TCP keep-alive (15s) on reconnected socket");
+    }
+  }
 
   var rawLevel = Number(status.waterlevelLiters || 0);
   var adjustedLevel = Math.max(0, Number((rawLevel + waterLevelOffset).toFixed(3)));
